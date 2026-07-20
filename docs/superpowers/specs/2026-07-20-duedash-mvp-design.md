@@ -31,9 +31,9 @@ People and small dev teams lose money to recurring costs they stop paying attent
 
 ```
 [Collectors] -> [Item Store (SQLite)] -> [Gemini Decision Engine] -> [Executor] -> [Prava API]
-   Gmail (personal + team)                                                  |
-   Demo fixtures (seeded)                                          [Dashboard (React)]
-                                                                  stats, feed, approvals, txn log
+   Gmail (personal + team)                    ^                                |
+   Usage meter (real Gemini tokens) ----------+                     [Dashboard (React)]
+   Demo fixtures (domain only, seeded)                              stats, feed, approvals, txn log
 ```
 
 - Backend: **FastAPI** (Python), SQLite via SQLAlchemy.
@@ -43,12 +43,13 @@ People and small dev teams lose money to recurring costs they stop paying attent
 
 ## Components
 
-1. **Collectors** (`collectors/gmail.py`, `collectors/fixtures.py`)
-   Each returns a list of normalized `Item`s. Independent — if one fails or isn't configured, the others still run. Detection is Gmail-only: the user has no paid OpenAI key and no domain-registrar account, so OpenAI-usage and Namecheap collectors are out of scope for this pass (they'd need accounts/keys the user lacks). Gmail already captures API-billing and domain-renewal emails, so those item *types* are still detected — just from receipts, not vendor APIs.
+1. **Collectors** (`collectors/gmail.py`, `collectors/usage_meter.py`, `collectors/fixtures.py`)
+   Each returns a list of normalized `Item`s. Independent — if one fails or isn't configured, the others still run. Detection is Gmail + a real self-metered usage source: the user has no paid OpenAI key and no domain-registrar account, so vendor-side OpenAI-usage and Namecheap collectors are out of scope. Gmail captures API-billing and domain-renewal *emails*, and the usage meter provides real API-credit burn from DueDash's own Gemini calls.
    - **Gmail** (both modes): OAuth against a throwaway Gmail account (not the user's main account — safety decision made explicitly). Searches invoice/receipt threads, extracts vendor/amount/renewal date/type. Ambiguous extractions do not get guessed. Mode is a field on the resulting item, driven by inbox/label + rules: **personal mode** = personal subscriptions (streaming, consumer apps); **team mode** = SaaS/dev receipts (GitHub, Vercel, cloud invoices, domain renewals).
-   - **Demo fixtures** (`fixtures.py`): a small set of seeded items for the flashy Prava execution flavors that have no real API behind them here — e.g. an "OpenAI API credits low" item and a "domain expires in 3 days" item. These are **clearly labeled as seeded** in the UI and README. The Prava payment executed on top of them is fully real (sandbox). Honest framing: detected from a seeded fixture, paid for real in sandbox.
+   - **Usage meter** (`usage_meter.py`, team mode): wraps the Gemini client and records `usageMetadata` (prompt/candidates/total tokens) per call into a `usage` table. Aggregates into a live **"Gemini API usage"** item: real tokens used vs a user-set **token budget** (e.g. 1M/month), plus an **estimated cost** = real tokens × published paid-tier price, labeled "est. at paid-tier rates" (the free tier is rate-limited, not dollar-billed, so the $ figure is an estimate, not a real charge). Burn rate is real. When projected usage nears the budget, the decision engine can emit `topup_now`, which runs a real Prava sandbox payment (merchant = Google/Gemini, scoped amount). This is the app monitoring its own consumption — no seeded data.
+   - **Demo fixtures** (`fixtures.py`): one seeded item for the domain-renewal execution flavor (no registrar account), e.g. a "domain expires in 3 days" item, **clearly labeled as seeded** in the UI and README. The Prava payment executed on top is fully real (sandbox). Honest framing: detected from a seeded fixture, paid for real in sandbox.
 
-2. **Item store** — SQLite, three tables: `items`, `decisions`, `transactions`.
+2. **Item store** — SQLite, four tables: `items`, `decisions`, `transactions`, `usage`.
 
 3. **Decision engine** (`decide.py`) — one Gemini call per polling cycle over all active items, behind a provider interface. Structured JSON output per item:
    ```json
@@ -72,9 +73,10 @@ People and small dev teams lose money to recurring costs they stop paying attent
 
 ## Data model (SQLite)
 
-- `items`: id, vendor, amount, type, mode(personal|team), source, due_date/threshold, status, dedupe_key(vendor+billing_cycle), created_at, updated_at.
+- `items`: id, vendor, amount, type, mode(personal|team), source(gmail|usage_meter|fixture), due_date/threshold, status, dedupe_key(vendor+billing_cycle), created_at, updated_at.
 - `decisions`: id, item_id (fk), verdict, reasoning, amount, created_at.
 - `transactions`: id, item_id (fk), prava_txn_id, amount, status(real|simulated), spend_limit_remaining, created_at.
+- `usage`: id, ts, model, prompt_tokens, candidates_tokens, total_tokens, est_cost. Written by the usage meter on every Gemini call; aggregated into the "Gemini API usage" item.
 
 ## Workflow
 
@@ -101,7 +103,8 @@ People and small dev teams lose money to recurring costs they stop paying attent
 - [ ] Get a free Gemini API key from Google AI Studio for the decision engine.
 - [x] Confirmed sandbox exists (self-serve, `sk_test_*`/`pk_test_*`, `https://sandbox.api.prava.space`, test cards). Sign up at dashboard.prava.space and create keys.
 - [ ] Create throwaway Gmail + seed it with realistic subscription receipts (personal + team) for the demo.
-- [ ] Add seeded demo fixtures for the domain-renewal and API-credit-topup flavors, clearly labeled.
+- [ ] Wire the usage meter (real Gemini token tracking vs budget + est. cost) for the API-credit flow.
+- [ ] Add one seeded domain-renewal fixture, clearly labeled.
 - [ ] During the event: build the Prava execution layer as the new workflow; disclose the pre-event base repo as the starting point.
 - [ ] Working demo showing the agent completing a transaction via Prava, with the passkey approval, txn id, and spend limit visible.
 - [ ] Clearly label any simulated (non-sandbox / seeded) items and transactions in UI and README.
@@ -109,7 +112,7 @@ People and small dev teams lose money to recurring costs they stop paying attent
 ## Out of scope for this pass
 
 - Bank/UPI statement parsing (no clean API without an aggregator, cut).
-- OpenAI-usage and Namecheap-domain collectors (need a paid OpenAI key / registrar account the user lacks; those item types are still detected via Gmail receipts, and the flashy execution flavors are covered by labeled demo fixtures).
+- Vendor-side OpenAI-usage and Namecheap-domain collectors (need a paid OpenAI key / registrar account the user lacks). API-credit burn is instead sourced real from DueDash's own Gemini usage meter; domain is a labeled fixture.
 - AWS Cost Explorer (heavier IAM setup, cut).
 - Autonomous cancellation execution (Prava isn't built for severing external contracts; stays human-approved).
 - Driving a real merchant's website to renew (browser automation / merchant integration — Prava lists this as coming soon). Execution is a scoped, passkey-approved Prava sandbox payment to a named merchant + amount.
