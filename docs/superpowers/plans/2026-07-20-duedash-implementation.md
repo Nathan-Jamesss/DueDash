@@ -861,7 +861,7 @@ class UsageMeterCollector:
         total_tokens, _ = _current_month_totals(self._session)
         if self._budget <= 0:
             return 0.0
-        return max(0.0, 1.0 - (total_tokens / self._budget))
+        return max(0.0, round(1.0 - (total_tokens / self._budget), 6))
 ```
 
 - [ ] **Step 4: Run test to verify it passes**
