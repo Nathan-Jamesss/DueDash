@@ -23,17 +23,51 @@ def _make_item(vendor="Netflix", status="active"):
     )
 
 
-def test_decide_parses_valid_json_response(db_session):
+def test_decide_parses_valid_batch_json_response(db_session):
     item = _make_item()
     db_session.add(item)
     db_session.commit()
 
-    response_json = json.dumps({"verdict": "renew_now", "reasoning": "due soon, always renewed", "amount": 15.99})
+    response_json = json.dumps([{"index": 0, "verdict": "renew_now", "reasoning": "due soon, always renewed", "amount": 15.99}])
     provider = GeminiDecisionProvider(FakeGeminiClient([response_json]), db_session)
 
     outputs = provider.decide([DecisionInput(item=item, memories=[])])
 
     assert outputs == [DecisionOutput(item_id=item.id, verdict="renew_now", reasoning="due soon, always renewed", amount=15.99)]
+
+
+def test_decide_makes_one_call_for_multiple_items(db_session):
+    item1 = _make_item(vendor="Netflix")
+    item2 = _make_item(vendor="Spotify")
+    db_session.add_all([item1, item2])
+    db_session.commit()
+
+    response_json = json.dumps([
+        {"index": 0, "verdict": "watch", "reasoning": "netflix ok", "amount": 15.99},
+        {"index": 1, "verdict": "renew_now", "reasoning": "spotify due", "amount": 9.99},
+    ])
+    client = FakeGeminiClient([response_json])
+    provider = GeminiDecisionProvider(client, db_session)
+
+    outputs = provider.decide([
+        DecisionInput(item=item1, memories=[]),
+        DecisionInput(item=item2, memories=[]),
+    ])
+
+    assert client._calls == 1
+    assert len(outputs) == 2
+    assert outputs[0] == DecisionOutput(item_id=item1.id, verdict="watch", reasoning="netflix ok", amount=15.99)
+    assert outputs[1] == DecisionOutput(item_id=item2.id, verdict="renew_now", reasoning="spotify due", amount=9.99)
+
+
+def test_decide_returns_empty_list_without_calling_client_when_no_items(db_session):
+    client = FakeGeminiClient([])
+    provider = GeminiDecisionProvider(client, db_session)
+
+    outputs = provider.decide([])
+
+    assert outputs == []
+    assert client._calls == 0
 
 
 def test_decide_records_usage(db_session):
@@ -42,7 +76,7 @@ def test_decide_records_usage(db_session):
     db_session.add(item)
     db_session.commit()
 
-    response_json = json.dumps({"verdict": "watch", "reasoning": "not due yet", "amount": 15.99})
+    response_json = json.dumps([{"index": 0, "verdict": "watch", "reasoning": "not due yet", "amount": 15.99}])
     provider = GeminiDecisionProvider(FakeGeminiClient([response_json]), db_session)
 
     provider.decide([DecisionInput(item=item, memories=[])])
@@ -58,7 +92,7 @@ def test_decide_rejects_invalid_verdict(db_session):
     db_session.add(item)
     db_session.commit()
 
-    response_json = json.dumps({"verdict": "delete_forever", "reasoning": "bad", "amount": 1.0})
+    response_json = json.dumps([{"index": 0, "verdict": "delete_forever", "reasoning": "bad", "amount": 1.0}])
     provider = GeminiDecisionProvider(FakeGeminiClient([response_json]), db_session)
 
     with pytest.raises(ValueError):

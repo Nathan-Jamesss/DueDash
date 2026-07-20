@@ -8,7 +8,7 @@ from app.models import Item
 
 class FakeGeminiClient:
     def generate(self, prompt: str):
-        return json.dumps({"verdict": "watch", "reasoning": "not due yet", "amount": 12.98}), 80, 20
+        return json.dumps([{"index": 0, "verdict": "watch", "reasoning": "not due yet", "amount": 12.98}]), 80, 20
 
 
 def test_run_now_executes_cycle_synchronously(session_factory):

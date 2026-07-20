@@ -8,7 +8,7 @@ from app.models import Item, Decision
 
 class FakeGeminiClient:
     def generate(self, prompt: str):
-        return json.dumps({"verdict": "renew_now", "reasoning": "due soon", "amount": 12.98}), 100, 30
+        return json.dumps([{"index": 0, "verdict": "renew_now", "reasoning": "due soon", "amount": 12.98}]), 100, 30
 
 
 def test_run_cycle_ingests_and_decides(db_session):

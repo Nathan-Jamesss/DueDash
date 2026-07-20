@@ -24,17 +24,29 @@ class DecisionOutput:
     amount: float
 
 
-def _build_prompt(decision_input: DecisionInput) -> str:
-    item = decision_input.item
-    memory_lines = "\n".join(f"- ({m.kind}/{m.scope}) {m.content}" for m in decision_input.memories) or "(none)"
+def _build_batch_prompt(decision_inputs: list[DecisionInput]) -> str:
+    """One call covers every item in the cycle, not one call per item —
+    Gemini's free tier is a tight per-day request quota (20/day for
+    gemini-2.5-flash), so per-item calls burn through it almost instantly
+    with more than a couple of tracked items."""
+    entries = []
+    for idx, decision_input in enumerate(decision_inputs):
+        item = decision_input.item
+        memory_lines = "; ".join(f"({m.kind}/{m.scope}) {m.content}" for m in decision_input.memories) or "none"
+        entries.append(
+            f'{{"index": {idx}, "vendor": {json.dumps(item.vendor)}, "amount": {item.amount}, '
+            f'"type": {json.dumps(item.type)}, "mode": {json.dumps(item.mode)}, '
+            f'"due_date": {json.dumps(str(item.due_date))}, "status": {json.dumps(item.status)}, '
+            f'"memories": {json.dumps(memory_lines)}}}'
+        )
+    items_json = "[" + ", ".join(entries) + "]"
     return (
-        "You are a recurring-cost decision agent. Given one tracked item and relevant "
-        "memories of past user behavior, decide its verdict.\n\n"
-        f"Item: vendor={item.vendor}, amount={item.amount}, type={item.type}, "
-        f"mode={item.mode}, due_date={item.due_date}, status={item.status}\n\n"
-        f"Relevant memories:\n{memory_lines}\n\n"
-        "Respond with strict JSON: "
-        '{"verdict": "renew_now|topup_now|watch|cancel_candidate", "reasoning": "...", "amount": <number>}'
+        "You are a recurring-cost decision agent. For EACH item below, decide its verdict "
+        "using its own fields and memories.\n\n"
+        f"Items:\n{items_json}\n\n"
+        "Respond with a strict JSON array, exactly one object per item, same order, each: "
+        '{"index": <int matching the item\'s index>, "verdict": "renew_now|topup_now|watch|cancel_candidate", '
+        '"reasoning": "...", "amount": <number>}'
     )
 
 
@@ -49,12 +61,17 @@ def _strip_markdown_fence(text: str) -> str:
     return stripped
 
 
-def _parse_response(item_id: int, raw_text: str) -> DecisionOutput:
-    data = json.loads(_strip_markdown_fence(raw_text))
-    verdict = data["verdict"]
-    if verdict not in VALID_VERDICTS:
-        raise ValueError(f"invalid verdict from model: {verdict}")
-    return DecisionOutput(item_id=item_id, verdict=verdict, reasoning=data["reasoning"], amount=float(data["amount"]))
+def _parse_batch_response(decision_inputs: list[DecisionInput], raw_text: str) -> list[DecisionOutput]:
+    entries = json.loads(_strip_markdown_fence(raw_text))
+    outputs = []
+    for entry in entries:
+        idx = entry["index"]
+        item_id = decision_inputs[idx].item.id
+        verdict = entry["verdict"]
+        if verdict not in VALID_VERDICTS:
+            raise ValueError(f"invalid verdict from model: {verdict}")
+        outputs.append(DecisionOutput(item_id=item_id, verdict=verdict, reasoning=entry["reasoning"], amount=float(entry["amount"])))
+    return outputs
 
 
 class GeminiClient(Protocol):
@@ -69,13 +86,12 @@ class GeminiDecisionProvider:
         self._model_name = model_name
 
     def decide(self, decision_inputs: list[DecisionInput]) -> list[DecisionOutput]:
-        outputs = []
-        for decision_input in decision_inputs:
-            prompt = _build_prompt(decision_input)
-            text, prompt_tokens, candidates_tokens = self._client.generate(prompt)
-            record_usage(self._session, self._model_name, prompt_tokens, candidates_tokens)
-            outputs.append(_parse_response(decision_input.item.id, text))
-        return outputs
+        if not decision_inputs:
+            return []
+        prompt = _build_batch_prompt(decision_inputs)
+        text, prompt_tokens, candidates_tokens = self._client.generate(prompt)
+        record_usage(self._session, self._model_name, prompt_tokens, candidates_tokens)
+        return _parse_batch_response(decision_inputs, text)
 
 
 class GeminiKeyPool:
