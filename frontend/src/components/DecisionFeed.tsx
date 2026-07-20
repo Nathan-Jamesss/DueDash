@@ -7,15 +7,17 @@ interface DecisionFeedProps {
 
 export function DecisionFeed({ decisions }: DecisionFeedProps) {
   if (decisions.length === 0) {
-    return <p style={{ color: "var(--color-ash-gray)" }}>No decisions yet.</p>;
+    return <p className="text-ash">No decisions yet.</p>;
   }
 
   return (
-    <ul style={{ listStyle: "none", padding: 0 }}>
+    <ul className="flex flex-col gap-3 p-0">
       {decisions.map((decision) => (
-        <li key={decision.id} className="card" style={{ marginBottom: "var(--space-12)" }}>
-          <strong style={{ color: "var(--color-electric-iris)" }}>{decision.verdict.replace("_", " ")}</strong>
-          <p style={{ color: "var(--color-silver-mist)", fontWeight: 200 }}>{decision.reasoning}</p>
+        <li key={decision.id} className="list-none rounded-2xl bg-graphite p-6">
+          <strong className="font-mono text-xs font-medium uppercase tracking-wide text-cloud">
+            {decision.verdict.replace("_", " ")}
+          </strong>
+          <p className="mt-2 font-sans text-base font-light leading-relaxed text-ash">{decision.reasoning}</p>
         </li>
       ))}
     </ul>

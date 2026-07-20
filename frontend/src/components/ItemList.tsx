@@ -19,27 +19,35 @@ const STATUS_LABELS: Record<string, string> = {
 
 export function ItemList({ items }: ItemListProps) {
   if (items.length === 0) {
-    return <p style={{ color: "var(--color-ash-gray)" }}>No items yet.</p>;
+    return <p className="text-ash">No items yet.</p>;
   }
 
   return (
-    <ul style={{ listStyle: "none", padding: 0 }}>
-      {items.map((item) => (
-        <li key={item.id} className="card" style={{ marginBottom: "var(--space-12)" }}>
-          <div style={{ display: "flex", justifyContent: "space-between" }}>
-            <strong>{item.vendor}</strong>
-            <span>${item.amount.toFixed(2)}</span>
-          </div>
-          <div style={{ color: "var(--color-ash-gray)", fontSize: "var(--text-caption)" }}>
-            {item.due_date ? `Due ${new Date(item.due_date).toLocaleDateString()}` : "No due date"}
-            {" · "}
-            <span className={item.status === "needs_attention" || item.status === "needs_review" ? "badge-attention" : ""}>
-              {STATUS_LABELS[item.status] ?? item.status}
-            </span>
-            {item.source === "fixture" && <span className="badge-attention"> · SEEDED DEMO</span>}
-          </div>
-        </li>
-      ))}
+    <ul className="flex flex-col gap-3 p-0">
+      {items.map((item) => {
+        const flagged = item.status === "needs_attention" || item.status === "needs_review";
+        return (
+          <li key={item.id} className="list-none rounded-2xl bg-graphite p-6">
+            <div className="flex items-baseline justify-between">
+              <strong className="font-sans text-lg font-medium text-pure">{item.vendor}</strong>
+              <span className="font-tabular font-mono text-lg text-pure">${item.amount.toFixed(2)}</span>
+            </div>
+            <div className="mt-1 flex items-center gap-2 font-mono text-xs text-ash">
+              <span>{item.due_date ? `Due ${new Date(item.due_date).toLocaleDateString()}` : "No due date"}</span>
+              <span aria-hidden>·</span>
+              <span className={flagged ? "font-medium uppercase tracking-wide text-cloud" : "uppercase tracking-wide"}>
+                {STATUS_LABELS[item.status] ?? item.status}
+              </span>
+              {item.source === "fixture" && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span className="uppercase tracking-wide text-fog">SEEDED DEMO</span>
+                </>
+              )}
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 }

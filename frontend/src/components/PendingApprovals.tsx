@@ -8,6 +8,9 @@ interface PendingApprovalsProps {
   onResolved: () => void;
 }
 
+const primaryBtn = "rounded-lg bg-pure px-5 py-3 font-sans text-base font-medium text-void transition-transform duration-200 active:scale-[0.98]";
+const ghostBtn = "rounded-lg border border-white/30 px-5 py-3 font-sans text-base text-pure transition-colors duration-200 hover:bg-white/10";
+
 export function PendingApprovals({ items, onResolved }: PendingApprovalsProps) {
   const [pravaSessionByItem, setPravaSessionByItem] = useState<Record<number, string>>({});
 
@@ -38,26 +41,42 @@ export function PendingApprovals({ items, onResolved }: PendingApprovalsProps) {
   }
 
   if (cancelCandidates.length === 0 && paymentCandidates.length === 0) {
-    return <p style={{ color: "var(--color-ash-gray)" }}>Nothing pending approval.</p>;
+    return <p className="text-ash">Nothing pending approval.</p>;
   }
 
   return (
-    <div>
+    <div className="flex flex-col gap-4">
       {cancelCandidates.map((item) => (
-        <div key={item.id} className="card" style={{ marginBottom: "var(--space-12)" }}>
-          <p>Cancel {item.vendor} (${item.amount.toFixed(2)})?</p>
-          <button className="btn-primary" onClick={() => handleApproveCancel(item.id)}>Approve cancel</button>
-          <button onClick={() => handleDismissCancel(item.id)}>Keep it</button>
+        <div key={item.id} className="rounded-2xl bg-graphite p-6">
+          <p className="font-sans text-lg font-light text-pure">
+            Cancel {item.vendor} (${item.amount.toFixed(2)})?
+          </p>
+          <div className="mt-4 flex gap-3">
+            <button className={primaryBtn} onClick={() => handleApproveCancel(item.id)}>
+              Approve cancel
+            </button>
+            <button className={ghostBtn} onClick={() => handleDismissCancel(item.id)}>
+              Keep it
+            </button>
+          </div>
         </div>
       ))}
       {paymentCandidates.map((item) => (
-        <div key={item.id} className="card" style={{ marginBottom: "var(--space-12)" }}>
-          <p>Pay {item.vendor} (${item.amount.toFixed(2)}) via Prava?</p>
-          {!pravaSessionByItem[item.id] ? (
-            <button className="btn-primary" onClick={() => handleStartPayment(item.id)}>Approve with passkey</button>
-          ) : (
-            <button className="btn-primary" onClick={() => handleConfirmPayment(item.id)}>I've completed the passkey approval</button>
-          )}
+        <div key={item.id} className="rounded-[30px] bg-iris-gleam p-8">
+          <p className="font-display text-3xl leading-tight text-pure">
+            Pay {item.vendor} (${item.amount.toFixed(2)}) via Prava?
+          </p>
+          <div className="mt-6">
+            {!pravaSessionByItem[item.id] ? (
+              <button className={primaryBtn} onClick={() => handleStartPayment(item.id)}>
+                Approve with passkey
+              </button>
+            ) : (
+              <button className={primaryBtn} onClick={() => handleConfirmPayment(item.id)}>
+                I've completed the passkey approval
+              </button>
+            )}
+          </div>
         </div>
       ))}
     </div>

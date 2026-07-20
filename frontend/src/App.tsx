@@ -45,31 +45,52 @@ export default function App() {
   }
 
   return (
-    <div style={{ maxWidth: 960, margin: "0 auto", padding: "var(--space-24)" }}>
+    <div className="min-h-dvh bg-obsidian">
       <Nav mode={mode} onModeChange={setMode} />
-      <button className="btn-primary" onClick={handleRunNow} style={{ margin: "var(--space-18) 0" }}>Run Now</button>
 
-      <h2>Pending approvals</h2>
-      <PendingApprovals items={items} onResolved={refresh} />
+      <main className="mx-auto max-w-[1200px] px-6 py-12">
+        <div className="flex items-center justify-between">
+          <h1 className="text-5xl">Own your recurring costs.</h1>
+          <button
+            className="rounded-lg bg-pure px-5 py-3 font-sans text-base font-medium text-void transition-transform duration-200 active:scale-[0.98]"
+            onClick={handleRunNow}
+          >
+            Run Now
+          </button>
+        </div>
 
-      <h2>Items</h2>
-      <ItemList items={items} />
+        <section className="mt-16">
+          <h2 className="mb-4 text-3xl">Pending approvals</h2>
+          <PendingApprovals items={items} onResolved={refresh} />
+        </section>
 
-      <h2>Decision feed</h2>
-      <DecisionFeed decisions={decisions} />
+        <section className="mt-16">
+          <h2 className="mb-4 text-3xl">Items</h2>
+          <ItemList items={items} />
+        </section>
 
-      <h2>Transactions</h2>
-      <TransactionLog transactions={transactions} />
+        <section className="mt-16">
+          <h2 className="mb-4 text-3xl">Decision feed</h2>
+          <DecisionFeed decisions={decisions} />
+        </section>
 
-      <h2>What the agent has learned</h2>
-      <MemoryPanel memories={memories} />
+        <section className="mt-16">
+          <h2 className="mb-4 text-3xl">Transactions</h2>
+          <TransactionLog transactions={transactions} />
+        </section>
 
-      {stats && (
-        <>
-          <h2>Stats</h2>
-          <StatsDashboard stats={stats} />
-        </>
-      )}
+        <section className="mt-16">
+          <h2 className="mb-4 text-3xl">What the agent has learned</h2>
+          <MemoryPanel memories={memories} />
+        </section>
+
+        {stats && (
+          <section className="mt-16">
+            <h2 className="mb-4 text-3xl">Stats</h2>
+            <StatsDashboard stats={stats} />
+          </section>
+        )}
+      </main>
     </div>
   );
 }
