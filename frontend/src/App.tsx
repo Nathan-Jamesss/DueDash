@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
+import { motion } from "framer-motion";
 import { Nav } from "./components/Nav";
 import { ItemList } from "./components/ItemList";
 import { DecisionFeed } from "./components/DecisionFeed";
@@ -49,7 +50,12 @@ export default function App() {
       <Nav mode={mode} onModeChange={setMode} />
 
       <main className="mx-auto max-w-[1200px] px-6 py-12">
-        <div className="flex items-center justify-between">
+        <motion.div
+          className="flex items-center justify-between"
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 2.5, ease: [0.455, 0.03, 0.515, 0.955] }}
+        >
           <h1 className="text-5xl">Own your recurring costs.</h1>
           <button
             className="rounded-lg bg-pure px-5 py-3 font-sans text-base font-medium text-void transition-transform duration-200 active:scale-[0.98]"
@@ -57,7 +63,7 @@ export default function App() {
           >
             Run Now
           </button>
-        </div>
+        </motion.div>
 
         <section className="mt-16">
           <h2 className="mb-4 text-3xl">Pending approvals</h2>

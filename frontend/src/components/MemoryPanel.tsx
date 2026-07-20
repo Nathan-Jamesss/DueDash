@@ -1,5 +1,7 @@
 // frontend/src/components/MemoryPanel.tsx
+import { motion } from "framer-motion";
 import type { ApiMemory } from "../api";
+import { listContainer, listItem, springHover } from "../motion";
 
 interface MemoryPanelProps {
   memories: ApiMemory[];
@@ -17,15 +19,21 @@ export function MemoryPanel({ memories }: MemoryPanelProps) {
   }
 
   return (
-    <ul className="flex flex-col gap-3 p-0">
+    <motion.ul className="flex flex-col gap-3 p-0" initial="hidden" animate="visible" variants={listContainer}>
       {memories.map((memory) => (
-        <li key={memory.id} className="list-none rounded-2xl bg-graphite p-6">
+        <motion.li
+          key={memory.id}
+          variants={listItem}
+          whileHover={{ y: -3 }}
+          transition={springHover}
+          className="chrome-surface list-none rounded-2xl p-6"
+        >
           <span className="font-mono text-xs uppercase tracking-wide text-cloud">
             {KIND_LABELS[memory.kind] ?? memory.kind} · {memory.scope}
           </span>
           <p className="mt-2 font-sans text-base font-light text-ash">{memory.content}</p>
-        </li>
+        </motion.li>
       ))}
-    </ul>
+    </motion.ul>
   );
 }

@@ -1,5 +1,7 @@
 // frontend/src/components/ItemList.tsx
+import { motion } from "framer-motion";
 import type { ApiItem } from "../api";
+import { listContainer, listItem, springHover } from "../motion";
 
 interface ItemListProps {
   items: ApiItem[];
@@ -23,11 +25,17 @@ export function ItemList({ items }: ItemListProps) {
   }
 
   return (
-    <ul className="flex flex-col gap-3 p-0">
+    <motion.ul className="flex flex-col gap-3 p-0" initial="hidden" animate="visible" variants={listContainer}>
       {items.map((item) => {
         const flagged = item.status === "needs_attention" || item.status === "needs_review";
         return (
-          <li key={item.id} className="list-none rounded-2xl bg-graphite p-6">
+          <motion.li
+            key={item.id}
+            variants={listItem}
+            whileHover={{ y: -3 }}
+            transition={springHover}
+            className="chrome-surface list-none rounded-2xl p-6"
+          >
             <div className="flex items-baseline justify-between">
               <strong className="font-sans text-lg font-medium text-pure">{item.vendor}</strong>
               <span className="font-tabular font-mono text-lg text-pure">${item.amount.toFixed(2)}</span>
@@ -45,9 +53,9 @@ export function ItemList({ items }: ItemListProps) {
                 </>
               )}
             </div>
-          </li>
+          </motion.li>
         );
       })}
-    </ul>
+    </motion.ul>
   );
 }

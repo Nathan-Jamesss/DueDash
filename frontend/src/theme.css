@@ -79,3 +79,18 @@ h1, h2, h3 {
 .font-tabular {
   font-variant-numeric: tabular-nums;
 }
+
+/* Dark Chrome gradient — DESIGN.md's "Gradient System": applied to elevated
+   chrome surfaces (cards, nav), reads as machined metal in low light. */
+.chrome-surface {
+  background: linear-gradient(135deg, rgb(43, 43, 44), rgb(19, 19, 19));
+}
+
+/* Volumetric glow — the depth cue DESIGN.md uses behind product mockups,
+   borrowed here for the passkey-approval card (DueDash's actual hero
+   moment, no phone to render). Tinted to the card's own hue, not generic
+   black, per the "colored, tinted shadows" surface upgrade. */
+.glow-iris {
+  box-shadow: 0 30px 60px -15px rgba(132, 125, 255, 0.45), 0 10px 20px -5px rgba(0, 0, 0, 0.4);
+}
+

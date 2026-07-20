@@ -1,7 +1,9 @@
 // frontend/src/components/PendingApprovals.tsx
 import { useState } from "react";
+import { motion } from "framer-motion";
 import type { ApiItem } from "../api";
 import { api } from "../api";
+import { listContainer, listItem, springHover } from "../motion";
 
 interface PendingApprovalsProps {
   items: ApiItem[];
@@ -45,9 +47,9 @@ export function PendingApprovals({ items, onResolved }: PendingApprovalsProps) {
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <motion.div className="flex flex-col gap-4" initial="hidden" animate="visible" variants={listContainer}>
       {cancelCandidates.map((item) => (
-        <div key={item.id} className="rounded-2xl bg-graphite p-6">
+        <motion.div key={item.id} variants={listItem} className="chrome-surface rounded-2xl p-6">
           <p className="font-sans text-lg font-light text-pure">
             Cancel {item.vendor} (${item.amount.toFixed(2)})?
           </p>
@@ -59,26 +61,40 @@ export function PendingApprovals({ items, onResolved }: PendingApprovalsProps) {
               Keep it
             </button>
           </div>
-        </div>
+        </motion.div>
       ))}
       {paymentCandidates.map((item) => (
-        <div key={item.id} className="rounded-[30px] bg-iris-gleam p-8">
-          <p className="font-display text-3xl leading-tight text-pure">
-            Pay {item.vendor} (${item.amount.toFixed(2)}) via Prava?
-          </p>
-          <div className="mt-6">
-            {!pravaSessionByItem[item.id] ? (
-              <button className={primaryBtn} onClick={() => handleStartPayment(item.id)}>
-                Approve with passkey
-              </button>
-            ) : (
-              <button className={primaryBtn} onClick={() => handleConfirmPayment(item.id)}>
-                I've completed the passkey approval
-              </button>
-            )}
-          </div>
+        // The money-moving moment — DueDash's stand-in for DESIGN.md's tilted
+        // phone-mockup module (no app to render here, so the tilt + glow
+        // apply to the actual hero interaction instead). style={perspective}
+        // on the wrapper is required for the child's rotateX/rotateY to read
+        // as real depth rather than a flat skew.
+        <div key={item.id} style={{ perspective: 1200 }}>
+          <motion.div
+            variants={listItem}
+            initial={{ opacity: 0, y: 12, rotateX: 8, rotateY: -6 }}
+            animate={{ opacity: 1, y: 0, rotateX: 8, rotateY: -6 }}
+            whileHover={{ rotateX: 0, rotateY: 0, scale: 1.015 }}
+            transition={springHover}
+            className="glow-iris rounded-[30px] bg-iris-gleam p-8"
+          >
+            <p className="font-display text-3xl leading-tight text-pure">
+              Pay {item.vendor} (${item.amount.toFixed(2)}) via Prava?
+            </p>
+            <div className="mt-6">
+              {!pravaSessionByItem[item.id] ? (
+                <button className={primaryBtn} onClick={() => handleStartPayment(item.id)}>
+                  Approve with passkey
+                </button>
+              ) : (
+                <button className={primaryBtn} onClick={() => handleConfirmPayment(item.id)}>
+                  I've completed the passkey approval
+                </button>
+              )}
+            </div>
+          </motion.div>
         </div>
       ))}
-    </div>
+    </motion.div>
   );
 }
