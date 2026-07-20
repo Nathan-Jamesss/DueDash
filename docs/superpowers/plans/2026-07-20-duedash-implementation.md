@@ -1487,7 +1487,7 @@ class RealGeminiClient:
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `cd backend && pytest tests/test_decision_engine.py -v`
-Expected: PASS (7 tests: 3 decide/usage/verdict + 3 GeminiKeyPool + the existing ones)
+Expected: PASS (6 tests: 3 decide/usage/verdict + 3 GeminiKeyPool)
 
 - [ ] **Step 5: Commit**
 
