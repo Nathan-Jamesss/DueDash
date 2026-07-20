@@ -1248,15 +1248,17 @@ git commit -m "feat: translate user approve/dismiss actions into learned prefere
 
 ---
 
-### Task 10: Decision engine — Gemini provider behind an interface
+### Task 10: Decision engine — Gemini provider with key-rotation behind an interface
+
+**Amendment note:** `backend/app/config.py` was amended (commit `aa72cf7`, after Task 5) to add `gemini_api_keys: str = ""` (comma-separated) and `Settings.gemini_key_list() -> list[str]` — falls back to `[gemini_api_key]` if `gemini_api_keys` is unset. This task's `RealGeminiClient` takes `api_keys: list[str]` (plural) from that helper, not a single key, so a quota/rate-limit hit on one key rotates to the next instead of stalling the whole decision cycle.
 
 **Files:**
 - Create: `backend/app/decision_engine.py`
 - Test: `backend/tests/test_decision_engine.py`
 
 **Interfaces:**
-- Consumes: `record_usage` from Task 6, `Item`/`Memory` models from Task 2.
-- Produces: `DecisionInput(item, memories)`, `DecisionOutput(item_id, verdict, reasoning, amount)` dataclasses, `GeminiClient` protocol (`.generate(prompt) -> tuple[str, int, int]`), `GeminiDecisionProvider(client, session, model_name).decide(decision_inputs: list[DecisionInput]) -> list[DecisionOutput]`, and `RealGeminiClient` (infra adapter for the `google-genai` SDK) in `app.decision_engine`. Consumed by Task 11 (persistence) and Task 16 (`run_cycle`).
+- Consumes: `record_usage` from Task 6, `Item`/`Memory` models from Task 2, `settings.gemini_key_list()` from `app.config`.
+- Produces: `DecisionInput(item, memories)`, `DecisionOutput(item_id, verdict, reasoning, amount)` dataclasses, `GeminiClient` protocol (`.generate(prompt) -> tuple[str, int, int]`), `GeminiDecisionProvider(client, session, model_name).decide(decision_inputs: list[DecisionInput]) -> list[DecisionOutput]`, `GeminiKeyPool(api_keys: list[str])` with `.current_key()`, `.rotate() -> str`, `.size() -> int`, and `RealGeminiClient(api_keys, model_name)` (infra adapter for the `google-genai` SDK, rotates through `GeminiKeyPool` on quota errors) in `app.decision_engine`. `GeminiKeyPool` is pure logic and unit-tested directly; `RealGeminiClient` is infra (like `RealGmailClient` in Task 5) and not unit-tested against the live API. Consumed by Task 11 (persistence) and Task 16 (`run_cycle`).
 
 - [ ] **Step 1: Write the failing test**
 
@@ -1326,6 +1328,27 @@ def test_decide_rejects_invalid_verdict(db_session):
 
     with pytest.raises(ValueError):
         provider.decide([DecisionInput(item=item, memories=[])])
+
+
+def test_key_pool_starts_on_first_key():
+    from app.decision_engine import GeminiKeyPool
+    pool = GeminiKeyPool(["key-a", "key-b", "key-c"])
+    assert pool.current_key() == "key-a"
+    assert pool.size() == 3
+
+
+def test_key_pool_rotate_advances_and_wraps():
+    from app.decision_engine import GeminiKeyPool
+    pool = GeminiKeyPool(["key-a", "key-b"])
+    assert pool.rotate() == "key-b"
+    assert pool.current_key() == "key-b"
+    assert pool.rotate() == "key-a"
+
+
+def test_key_pool_rejects_empty_key_list():
+    from app.decision_engine import GeminiKeyPool
+    with pytest.raises(ValueError):
+        GeminiKeyPool([])
 ```
 
 - [ ] **Step 2: Run test to verify it fails**
@@ -1405,31 +1428,72 @@ class GeminiDecisionProvider:
         return outputs
 
 
-class RealGeminiClient:
-    """Adapts the google-genai SDK to the GeminiClient protocol. Requires the
-    Gemini API key from Prerequisites; not unit-tested against the live API."""
+class GeminiKeyPool:
+    """Pure round-robin rotation over a list of Gemini API keys. Unit-tested
+    directly since it has no external dependency."""
 
-    def __init__(self, api_key: str, model_name: str = "gemini-2.5-flash"):
+    def __init__(self, api_keys: list[str]):
+        if not api_keys:
+            raise ValueError("GeminiKeyPool requires at least one API key")
+        self._keys = list(api_keys)
+        self._index = 0
+
+    def current_key(self) -> str:
+        return self._keys[self._index]
+
+    def rotate(self) -> str:
+        self._index = (self._index + 1) % len(self._keys)
+        return self.current_key()
+
+    def size(self) -> int:
+        return len(self._keys)
+
+
+class RealGeminiClient:
+    """Adapts the google-genai SDK to the GeminiClient protocol, rotating
+    through a GeminiKeyPool on quota/rate-limit errors so one exhausted key
+    doesn't stall the decision cycle. Requires Gemini API keys from
+    Prerequisites; not unit-tested against the live API."""
+
+    def __init__(self, api_keys: list[str], model_name: str = "gemini-2.5-flash"):
         from google import genai
-        self._genai_client = genai.Client(api_key=api_key)
+        self._genai_module = genai
+        self._pool = GeminiKeyPool(api_keys)
         self._model_name = model_name
+        self._client = genai.Client(api_key=self._pool.current_key())
+
+    def _is_quota_error(self, exc: Exception) -> bool:
+        message = str(exc)
+        return "RESOURCE_EXHAUSTED" in message or "429" in message
 
     def generate(self, prompt: str) -> tuple[str, int, int]:
-        response = self._genai_client.models.generate_content(model=self._model_name, contents=prompt)
-        usage = response.usage_metadata
-        return response.text, usage.prompt_token_count, usage.candidates_token_count
+        attempts = 0
+        last_exc: Exception | None = None
+        while attempts < self._pool.size():
+            try:
+                response = self._client.models.generate_content(model=self._model_name, contents=prompt)
+                usage = response.usage_metadata
+                return response.text, usage.prompt_token_count, usage.candidates_token_count
+            except Exception as exc:
+                if not self._is_quota_error(exc):
+                    raise
+                last_exc = exc
+                next_key = self._pool.rotate()
+                self._client = self._genai_module.Client(api_key=next_key)
+                attempts += 1
+        raise RuntimeError("all Gemini API keys exhausted") from last_exc
 ```
 
 - [ ] **Step 4: Run test to verify it passes**
 
 Run: `cd backend && pytest tests/test_decision_engine.py -v`
-Expected: PASS
+Expected: PASS (7 tests: 3 decide/usage/verdict + 3 GeminiKeyPool + the existing ones)
 
 - [ ] **Step 5: Commit**
 
 ```bash
 git add backend/app/decision_engine.py backend/tests/test_decision_engine.py
-git commit -m "feat: add Gemini decision engine behind a provider interface"
+git commit -m "feat: add Gemini decision engine with key-rotation on quota errors"
 ```
 
 ---
@@ -2414,7 +2478,7 @@ _prava_client = PravaClient(secret_key=settings.prava_secret_key, base_url=setti
 
 
 def _decision_provider_factory(session: Session) -> GeminiDecisionProvider:
-    client = RealGeminiClient(api_key=settings.gemini_api_key)
+    client = RealGeminiClient(api_keys=settings.gemini_key_list())
     return GeminiDecisionProvider(client, session)
 
 
