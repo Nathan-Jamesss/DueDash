@@ -90,6 +90,24 @@ People and small dev teams lose money to recurring costs they stop paying attent
    - **What the agent has learned** — a memory panel showing current learned preferences and how they changed a decision (e.g. "skipped flagging Vercel because you always keep it"). Makes the cross-session learning visible, which is the agentic differentiator.
    - **Stats/graphs**: spend under management (personal vs team split), savings (running total from `approved_cancel` items), spend by category (streaming/SaaS/API/domains), spend trend over time (monthly line), top vendors by spend (bar), upcoming renewals (next-30-days list).
 
+## UI / Design system
+
+Visual language inspired by `DESIGN.md` (Dala reference — dark-void, single-violet-accent aesthetic). Dala's source is a marketing landing page; DueDash is a data-dense dashboard, so **tokens carry over, landing-page layout rules do not**.
+
+**Carried over from DESIGN.md:**
+- Palette: Void `#000000` canvas, Bone White `#ffffff` primary text, Ash Gray `#9a9a9a` secondary, Silver Mist `#bdbdbd` tertiary, **Electric Iris `#8052ff`** as the single saturated accent (primary buttons, active states, the one "Approve" CTA per card — never multiple filled buttons in proximity), Saffron Spark `#ffb829` reserved for highlight/attention punctuation (e.g. `needs_attention` / `needs_review` badges).
+- Type: PPNeueMontreal (fallback Inter), weight 400 for headings (never bold), weight 200 for body copy, weight 600 uppercase for nav/labels. Scale/tracking tokens as defined (`--text-heading-sm` 42px for page titles, `--text-body` 18px, `--text-caption` 12px for table metadata).
+- Radius: 24px on cards/buttons/nav, full-pill on tags and small buttons/status chips. Spacing scale in multiples of 6px.
+- No shadows, no gradients on UI components, no browser-default link blue.
+
+**Adapted for dashboard use (deviations from Dala, and why):**
+- **Cards are allowed** for item rows, stat tiles, approval cards, and the memory panel — Dala's "no card containers" rule fits a spacious marketing page, not a data dashboard. Cards stay flat: no border, no shadow, separated by a subtle background-tint step (e.g. `#0a0a0a`/`#111` on `#000000`) rather than a stroke or elevation.
+- **Density is comfortable, not spacious** — dashboard views (item list, transaction log, stats grid) show many rows/tiles per viewport; Dala's "one or two elements per viewport" doesn't apply outside a hero/landing context.
+- **No particle constellation hero** — that's Dala's landing-page brand mark, irrelevant to an operating dashboard. The signature visual moment here is the **passkey approval card** (the money-move moment) and the **stats/graphs row** (the payoff moment) — those get the visual weight instead.
+- Charts (spend trend, category breakdown, top vendors) use the accent palette (Electric Iris primary series, Saffron Spark for a second series/highlight, Ash Gray/Silver Mist for gridlines/muted series) rather than a generic chart-library palette.
+
+**Key screens:** Item list (personal/team toggle), Decision feed, Pending approvals (the passkey-tap moment — highest visual priority), Transaction log (payment-clarity view), Memory panel, Stats/graphs dashboard.
+
 ## Data model (SQLite)
 
 - `items`: id, vendor, amount, type, mode(personal|team), source(gmail|usage_meter|fixture), due_date/threshold, status, dedupe_key(vendor+billing_cycle), created_at, updated_at.
