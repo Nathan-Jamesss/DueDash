@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     prava_secret_key: str = ""
     prava_publishable_key: str = ""
     prava_base_url: str = "https://sandbox.api.prava.space"
+    gmail_mbox_path: str = "sample_data/gmail_takeout.mbox"
     spend_limit: float = 100.0
     poll_interval_seconds: int = 120
     frontend_origin: str = "http://localhost:5173"

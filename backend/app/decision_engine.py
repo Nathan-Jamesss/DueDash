@@ -38,8 +38,19 @@ def _build_prompt(decision_input: DecisionInput) -> str:
     )
 
 
+def _strip_markdown_fence(text: str) -> str:
+    """LLMs commonly wrap JSON responses in ```json ... ``` fences even when
+    asked for strict JSON. Defensive fallback for any client that doesn't
+    set a JSON response mime type."""
+    stripped = text.strip()
+    if stripped.startswith("```"):
+        stripped = stripped.removeprefix("```json").removeprefix("```").strip()
+        stripped = stripped.removesuffix("```").strip()
+    return stripped
+
+
 def _parse_response(item_id: int, raw_text: str) -> DecisionOutput:
-    data = json.loads(raw_text)
+    data = json.loads(_strip_markdown_fence(raw_text))
     verdict = data["verdict"]
     if verdict not in VALID_VERDICTS:
         raise ValueError(f"invalid verdict from model: {verdict}")
@@ -110,7 +121,11 @@ class RealGeminiClient:
         last_exc: Exception | None = None
         while attempts < self._pool.size():
             try:
-                response = self._client.models.generate_content(model=self._model_name, contents=prompt)
+                response = self._client.models.generate_content(
+                    model=self._model_name,
+                    contents=prompt,
+                    config=self._genai_module.types.GenerateContentConfig(response_mime_type="application/json"),
+                )
                 usage = response.usage_metadata
                 return response.text, usage.prompt_token_count, usage.candidates_token_count
             except Exception as exc:

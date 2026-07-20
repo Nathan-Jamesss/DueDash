@@ -1,5 +1,6 @@
 # backend/app/main.py
 from __future__ import annotations
+import os
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,6 +15,7 @@ from app.prava_client import PravaClient
 from app.decision_engine import GeminiDecisionProvider, RealGeminiClient
 from app.collectors.fixtures import DomainFixtureCollector
 from app.collectors.usage_meter import UsageMeterCollector
+from app.collectors.mbox_gmail import MboxGmailCollector
 from app.scheduler import CycleScheduler
 
 _scheduler: CycleScheduler | None = None
@@ -26,7 +28,13 @@ def _decision_provider_factory(session: Session) -> GeminiDecisionProvider:
 
 
 def _build_collectors(session: Session) -> list:
-    return [DomainFixtureCollector(), UsageMeterCollector(session, monthly_token_budget=settings.gemini_token_budget_monthly)]
+    collectors = [
+        DomainFixtureCollector(),
+        UsageMeterCollector(session, monthly_token_budget=settings.gemini_token_budget_monthly),
+    ]
+    if settings.gmail_mbox_path and os.path.exists(settings.gmail_mbox_path):
+        collectors.append(MboxGmailCollector(settings.gmail_mbox_path))
+    return collectors
 
 
 @asynccontextmanager
