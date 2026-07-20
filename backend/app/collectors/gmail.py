@@ -2,6 +2,7 @@
 from __future__ import annotations
 import re
 from datetime import datetime
+from email.utils import parseaddr, parsedate_to_datetime
 from typing import Protocol
 from app.collectors.base import CollectedItem
 
@@ -50,6 +51,8 @@ class GmailCollector:
         messages = self._client.search_receipts("subject:(receipt OR invoice OR renewal OR payment)")
         results = []
         for msg in messages:
-            received_at = datetime.fromisoformat(msg["date"])
-            results.append(parse_receipt_email(msg["from"], msg["body"], received_at))
+            received_at = parsedate_to_datetime(msg["date"])
+            display_name, email_addr = parseaddr(msg["from"])
+            vendor = display_name or email_addr
+            results.append(parse_receipt_email(vendor, msg["body"], received_at))
         return results

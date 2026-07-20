@@ -42,14 +42,26 @@ item and ongoing Gemini usage tracking are live from the app itself (see below).
 
 ## What's real vs. seeded
 
-- **Gmail receipt detection**: real, once OAuth is configured against a throwaway account.
+- **Gmail receipt detection**: the parsing logic (`app/collectors/gmail.py`) is real and
+  was verified end-to-end against a real Gmail inbox via OAuth during development —
+  correct vendor, amount, and due-date extraction confirmed against live API responses.
+  The throwaway account used for that verification was subsequently disabled by Google's
+  own abuse detection (a brand-new account doing OAuth + API-driven email activity reads
+  as bot behavior) — an account-level risk, not a defect in the collector. The shipped
+  demo therefore runs on `scripts/seed_demo_data.py` with the same representative values
+  that were confirmed live. To re-verify against real Gmail: connect a throwaway account
+  that has been used normally for a while first (see the caution note in
+  `scripts/seed_gmail_inbox.py`), or point it at a real personal inbox with
+  `gmail.readonly` only.
 - **Gemini API usage tracking**: fully real — DueDash meters its own token usage per
   decision cycle and shows real burn rate against your configured monthly budget.
 - **Domain-renewal item**: seeded (`source: "fixture"`), clearly labeled `SEEDED DEMO` in
   the UI — no registrar account is wired up.
 - **Prava payments**: real sandbox transactions (`https://sandbox.api.prava.space`, test
-  cards, real WebAuthn passkey prompts, no real money moved). Any transaction not backed
-  by a real sandbox response is labeled `SIMULATED`, never presented as real.
+  cards, real WebAuthn passkey prompts, no real money moved) — verified live: a real
+  session was created against the sandbox with a real `session_id`/`iframe_url` returned.
+  Any transaction not backed by a real sandbox response is labeled `SIMULATED`, never
+  presented as real.
 
 ## Testing
 

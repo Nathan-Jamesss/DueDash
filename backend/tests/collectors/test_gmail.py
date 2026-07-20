@@ -28,7 +28,11 @@ def test_parse_receipt_routes_dev_vendor_to_team_mode():
 class FakeGmailClient:
     def search_receipts(self, query: str) -> list[dict]:
         return [
-            {"from": "Netflix", "body": "renews on August 15, 2026 for $15.99.", "date": "2026-07-15T00:00:00"},
+            {
+                "from": "Netflix <netflix@example.com>",
+                "body": "renews on August 15, 2026 for $15.99.",
+                "date": "Wed, 15 Jul 2026 00:00:00 -0700",
+            },
         ]
 
 
@@ -37,3 +41,17 @@ def test_gmail_collector_collects_from_client():
     items = collector.collect()
     assert len(items) == 1
     assert items[0].vendor == "Netflix"
+
+
+def test_gmail_collector_falls_back_to_email_address_when_no_display_name():
+    class NoNameClient:
+        def search_receipts(self, query: str) -> list[dict]:
+            return [{
+                "from": "billing@vercel.com",
+                "body": "invoice: $20.00 due on August 9, 2026.",
+                "date": "Mon, 20 Jul 2026 07:45:58 -0500",
+            }]
+
+    collector = GmailCollector(NoNameClient())
+    items = collector.collect()
+    assert items[0].vendor == "billing@vercel.com"

@@ -54,10 +54,13 @@ class RealGmailClient:
         messages = []
         for meta in result.get("messages", []):
             msg = self._service.users().messages().get(userId="me", id=meta["id"], format="full").execute()
-            headers = {h["name"]: h["value"] for h in msg["payload"]["headers"]}
+            # Header field names are case-insensitive per RFC 5322 — normalize
+            # to lowercase before lookup rather than assuming senders always
+            # send "From"/"Date" with that exact casing.
+            headers = {h["name"].lower(): h["value"] for h in msg["payload"]["headers"]}
             messages.append({
-                "from": headers.get("From", "Unknown"),
+                "from": headers.get("from", "Unknown"),
                 "body": _extract_body(msg["payload"]),
-                "date": headers.get("Date", ""),
+                "date": headers.get("date", ""),
             })
         return messages
