@@ -2773,6 +2773,18 @@ export default defineConfig({
 ```ts
 // frontend/src/setupTests.ts
 import "@testing-library/jest-dom";
+
+// jsdom has no ResizeObserver, but Task 25's recharts ResponsiveContainer
+// needs one at mount — without this polyfill, StatsDashboard tests crash
+// with "ReferenceError: ResizeObserver is not defined" rather than just
+// warning about a 0-size container.
+if (typeof globalThis.ResizeObserver === "undefined") {
+  globalThis.ResizeObserver = class ResizeObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };
+}
 ```
 
 ```css
