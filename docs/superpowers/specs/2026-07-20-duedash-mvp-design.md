@@ -21,7 +21,15 @@ Hackathon rules that shape this build:
 - **Built before the event (disclosed starting point):** collectors (Gmail, OpenAI usage, Namecheap), item store, decision engine, dashboard + stats. This is the "detection and insight" half.
 - **Built live during the event (the new workflow):** the full **Prava execution layer** — the agent actually completing transactions (renew subscription, top up API credits, renew domain) through Prava within a user-set spend limit, with the transaction proof surfaced in the UI. This is the "agent finishes the job" half and is the genuinely new capability shipped during Jul 31–Aug 2.
 
-Product name: **DueDash**. One agent, one dashboard, two modes (Personal / Team) that share a single pipeline and differ only in data source + spend rules.
+Product name: **DueDash**. One autonomous agent, one dashboard, two modes (Personal / Team) that share a single pipeline and differ only in data source + spend rules.
+
+**Agentic framing.** DueDash runs a **perceive → recall → decide → act → learn** loop, not a static cron parser:
+- *Perceive*: collectors pull the current state of recurring costs.
+- *Recall*: a memory subsystem loads relevant learned preferences, past decisions, and vendor patterns into the decision context.
+- *Decide*: Gemini judges each item, informed by memory, and produces a verdict + reasoning.
+- *Act*: the executor prepares a Prava payment; a human-in-the-loop checkpoint (passkey approval, or cancel approval) gates every money move.
+- *Learn*: the user's approve/dismiss actions and transaction outcomes are written back to memory, so decisions get more accurate across sessions.
+This is what makes it an agent: persistent cross-session memory, real tool use (Gmail, Gemini, Prava), handling ambiguous inputs (messy receipts), and human-in-the-loop checkpoints at the critical (payment) steps.
 
 ## Problem it solves
 
@@ -31,9 +39,10 @@ People and small dev teams lose money to recurring costs they stop paying attent
 
 ```
 [Collectors] -> [Item Store (SQLite)] -> [Gemini Decision Engine] -> [Executor] -> [Prava API]
-   Gmail (personal + team)                    ^                                |
-   Usage meter (real Gemini tokens) ----------+                     [Dashboard (React)]
-   Demo fixtures (domain only, seeded)                              stats, feed, approvals, txn log
+   Gmail (personal + team)                    ^   ^                            |
+   Usage meter (real Gemini tokens) ----------+   |                  [Dashboard (React)]
+   Demo fixtures (domain only, seeded)            |                  stats, feed, approvals, txn log
+                                          [Memory subsystem] <--- learns from approve/dismiss + outcomes
 ```
 
 - Backend: **FastAPI** (Python), SQLite via SQLAlchemy.
@@ -51,24 +60,34 @@ People and small dev teams lose money to recurring costs they stop paying attent
 
 2. **Item store** — SQLite, four tables: `items`, `decisions`, `transactions`, `usage`.
 
-3. **Decision engine** (`decide.py`) — one Gemini call per polling cycle over all active items, behind a provider interface. Structured JSON output per item:
+3. **Memory subsystem** (`memory.py`) — gives the agent persistent, cross-session learning. Three memory kinds in a `memory` table:
+   - **Preferences** (learned): derived from the user's approve/dismiss/edit actions. E.g. "user always cancels free-trial conversions," "user always keeps dev tools," "user's renew-ahead window is 5 days." Written on every user action, reinforced or decayed over time.
+   - **Decision history**: past verdicts + the outcome (approved, dismissed, paid, ignored). Lets the engine avoid re-flagging things the user already ruled on.
+   - **Vendor patterns**: per-vendor facts (typical amount, cadence, category) that stabilize noisy receipt parsing.
+
+   *Retrieval* (`recall`): before each decision cycle, select the most relevant memories for the active items and pack them into a bounded token budget (relevance-ranked: preference matches for the item's vendor/category first, then recent decision history, then vendor patterns) — this is the "recall critical memories within a limited context window" concern.
+   *Forgetting* (`prune`): staleness TTL (e.g. cancelled-vendor memories expire) + a relevance/recency score; low-value memories are dropped so the store stays small and recall stays sharp. Timely forgetting is explicit, not incidental.
+
+4. **Decision engine** (`decide.py`) — one Gemini call per polling cycle over all active items, behind a provider interface. The prompt includes the recalled memories, so decisions improve across sessions. Structured JSON output per item:
    ```json
    {"item_id": ..., "verdict": "renew_now|topup_now|watch|cancel_candidate", "reasoning": "...", "amount": ...}
    ```
+   The engine may also emit lightweight memory writes (new/updated preference or vendor pattern) which `memory.py` persists.
 
-4. **Executor** (`executor.py`) — this is the Prava execution layer, the new workflow built live during the event. It follows Prava's REST API sandbox journey.
+5. **Executor** (`executor.py`) — this is the Prava execution layer, the new workflow built live during the event. It follows Prava's REST API sandbox journey.
    - `renew_now` / `topup_now` (and domain renewal): the agent prepares the payment — creates a Prava **session** (`POST /v1/sessions` with `sk_test_*`) scoped to the merchant/order and an intent/mandate with the amount threshold and `expiresAt`. The dashboard surfaces a **one-tap approval card**; the user approves with a **passkey (Touch ID / Face ID)**. Then the executor polls **Get Payment Result** until credentials are issued, completes the checkout, calls **Report Status** (`APPROVED`/`DECLINED`), and on `completed` logs the transaction (Prava txn id, amount, item, timestamp, spend-limit remaining) and updates item status. This is agent-prepared, human-approved — not silent.
    - **Prava runs against its sandbox** for the demo (`https://sandbox.api.prava.space`, test cards, real WebAuthn passkey prompts, no real money). Real sandbox transaction ids are shown as proof. A local mock exists only as a dev fallback when the sandbox is unreachable, clearly labeled "SIMULATED" in the dashboard and README. Never present a mock id as a real one.
    - `cancel_candidate`: never auto-executed (Prava is a payments layer, not built to sever external contracts; also safer as a product). Creates a pending approval card. User one-taps approve → status `approved_cancel`. Actual cancellation stays a human action outside the app; DueDash tracks the decision and resulting savings.
    - `watch`: no action, re-checked next relevant cycle.
    - Prava decline, session expiry (15-min limit), or amount over the mandate threshold → item status `needs_attention`, surfaced in dashboard, no silent retry (idempotency + no double-charge). Because mandates are `one_time`, each renewal creates a fresh session + passkey approval — there is no standing recurring authorization to reuse.
 
-5. **Dashboard** (React)
+6. **Dashboard** (React)
    - Mode toggle: Personal / Team.
    - Item list — status, next due date, amount, source badge.
    - Decision feed — verdict + reasoning, chronological.
    - Pending approvals — cancel_candidate cards, approve/dismiss.
    - Transaction log — Prava txn id, amount, item, timestamp, spend-limit remaining. Payment clarity is a judged criterion, so this view is prominent: every agent-initiated payment shows what was charged, against which limit, and the Prava txn id as proof.
+   - **What the agent has learned** — a memory panel showing current learned preferences and how they changed a decision (e.g. "skipped flagging Vercel because you always keep it"). Makes the cross-session learning visible, which is the agentic differentiator.
    - **Stats/graphs**: spend under management (personal vs team split), savings (running total from `approved_cancel` items), spend by category (streaming/SaaS/API/domains), spend trend over time (monthly line), top vendors by spend (bar), upcoming renewals (next-30-days list).
 
 ## Data model (SQLite)
@@ -77,18 +96,21 @@ People and small dev teams lose money to recurring costs they stop paying attent
 - `decisions`: id, item_id (fk), verdict, reasoning, amount, created_at.
 - `transactions`: id, item_id (fk), prava_txn_id, amount, status(real|simulated), spend_limit_remaining, created_at.
 - `usage`: id, ts, model, prompt_tokens, candidates_tokens, total_tokens, est_cost. Written by the usage meter on every Gemini call; aggregated into the "Gemini API usage" item.
+- `memory`: id, kind(preference|decision_history|vendor_pattern), scope(vendor/category/global), content, weight, last_used_at, created_at. Weight + last_used_at drive relevance-ranked recall and TTL/staleness pruning.
 
 ## Workflow
 
 **Onboarding (once):** get a free Gemini API key from Google AI Studio (aistudio.google.com — Google login, create key, no billing); sign up at dashboard.prava.space (self-serve sandbox, no wait), create `sk_test_*`/`pk_test_*` keys, add the app's frontend domain to allowed domains, and enroll a sandbox test card; set spend controls (mandate amount, checkout quota) in the Prava Pay owner dashboard; connect throwaway Gmail (OAuth) — same account, personal vs team split by label/rules.
 
-**Poll cycle:** collectors run on schedule → normalize into `Item` → upsert by `(vendor, billing_cycle)` dedupe key (update existing row, never duplicate) → items with ambiguous extraction get status `needs_review` and are held out of the decision engine until the user confirms manually.
+**Poll cycle (perceive):** collectors run on schedule → normalize into `Item` → upsert by `(vendor, billing_cycle)` dedupe key (update existing row, never duplicate) → items with ambiguous extraction get status `needs_review` and are held out of the decision engine until the user confirms manually.
 
-**Decision pass:** one OpenAI call per cycle over all active items (new items + items nearing due_date/threshold + stale watch items past re-check window) → verdict + reasoning stored per item.
+**Recall:** for the active items, `memory.recall` selects relevant preferences, decision history, and vendor patterns and packs them into a bounded token budget.
 
-**Execution:** as described in Executor above — the agent prepares positive-commerce transactions through Prava; each one moves money only after a passkey approval and within the mandate/spend limit; cancellation stays human-approved.
+**Decision pass (decide):** one Gemini call per cycle over all active items (new items + items nearing due_date/threshold + stale watch items past re-check window), with recalled memories in the prompt → verdict + reasoning stored per item. Any memory writes the engine emits are persisted.
 
-**Review:** user opens dashboard, sees stats + transaction proof + pending approvals, approves/dismisses cancel_candidates.
+**Execution (act):** as described in Executor above — the agent prepares positive-commerce transactions through Prava; each one moves money only after a passkey approval and within the mandate/spend limit; cancellation stays human-approved.
+
+**Review + learn:** user opens dashboard, sees stats + transaction proof + pending approvals + the memory panel, and approves/dismisses. Each action is written back to `memory` as a reinforced/decayed preference, closing the learning loop. A periodic `memory.prune` drops stale/low-weight memories.
 
 ## Error handling
 
