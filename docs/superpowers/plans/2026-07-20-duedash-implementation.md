@@ -178,12 +178,19 @@ git commit -m "feat: scaffold FastAPI backend with health check"
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 from app.models import Base
 
 
 @pytest.fixture()
 def db_session():
-    engine = create_engine("sqlite:///:memory:")
+    # check_same_thread=False + StaticPool: Task 17's FastAPI TestClient
+    # dispatches sync routes on a threadpool worker thread, different from
+    # the pytest thread. Without these, the route thread either can't touch
+    # the SQLite connection or gets its own empty in-memory DB.
+    engine = create_engine(
+        "sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
     Base.metadata.create_all(engine)
     Session = sessionmaker(bind=engine)
     session = Session()
