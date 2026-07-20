@@ -1,0 +1,69 @@
+:root {
+  --color-void: #000000;
+  --color-surface-1: #0a0a0a;
+  --color-bone-white: #ffffff;
+  --color-ash-gray: #9a9a9a;
+  --color-silver-mist: #bdbdbd;
+  --color-electric-iris: #8052ff;
+  --color-saffron-spark: #ffb829;
+  --color-deep-verdant: #15846e;
+
+  --font-sans: 'PPNeueMontreal', Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+
+  --text-heading-sm: 42px;
+  --text-heading-2xs: 24px;
+  --text-body: 18px;
+  --text-caption: 12px;
+  --text-nav-label: 14px;
+
+  --radius-cards: 24px;
+  --radius-buttons: 24px;
+  --radius-full: 9999px;
+
+  --space-6: 6px;
+  --space-12: 12px;
+  --space-18: 18px;
+  --space-24: 24px;
+  --space-36: 36px;
+}
+
+body {
+  background: var(--color-void);
+  color: var(--color-bone-white);
+  font-family: var(--font-sans);
+  font-weight: 200;
+  font-size: var(--text-body);
+  margin: 0;
+}
+
+h1, h2, h3 {
+  font-weight: 400;
+  letter-spacing: -0.04em;
+}
+
+.card {
+  background: var(--color-surface-1);
+  border-radius: var(--radius-cards);
+  padding: var(--space-24);
+  border: none;
+  box-shadow: none;
+}
+
+.btn-primary {
+  background: var(--color-electric-iris);
+  color: var(--color-bone-white);
+  border: none;
+  border-radius: var(--radius-buttons);
+  padding: 14px 16px;
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: var(--text-nav-label);
+  letter-spacing: 0.025em;
+  cursor: pointer;
+}
+
+.badge-attention {
+  color: var(--color-saffron-spark);
+  font-size: var(--text-caption);
+  text-transform: uppercase;
+}
