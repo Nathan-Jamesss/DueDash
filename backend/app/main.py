@@ -1,0 +1,10 @@
+# backend/app/main.py
+from __future__ import annotations
+from fastapi import FastAPI
+
+app = FastAPI(title="DueDash")
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
